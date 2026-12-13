@@ -1,0 +1,2623 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>店頭推奨販売 日報データベース＆業務報告ジェネレーター</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#f0f4f8',
+              100: '#d9e2ec',
+              200: '#bcccdc',
+              300: '#9fb3c8',
+              400: '#829ab1',
+              500: '#627d98',
+              600: '#486581',
+              700: '#334e68',
+              800: '#243b53',
+              900: '#102a43',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .tab-active {
+      border-bottom: 2px solid #334e68;
+      color: #102a43;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- トースト通知コンテナ -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- モーダルダイアログ（確認用） -->
+  <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+      <div class="flex items-center gap-3 text-slate-800 mb-3">
+        <div class="p-2 bg-amber-100 text-amber-600 rounded-lg">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 id="modal-title" class="text-lg font-bold">確認</h3>
+      </div>
+      <p id="modal-message" class="text-sm text-slate-600 mb-6 leading-relaxed"></p>
+      <div class="flex justify-end gap-3">
+        <button id="modal-cancel" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
+          キャンセル
+        </button>
+        <button id="modal-confirm" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors">
+          実行する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="bg-brand-800 text-white p-2 rounded-lg shadow-xs">
+          <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">店頭推奨販売 日報データベース＆報告生成</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">稼働データ蓄積・自動集計・ワンクリック業務報告ツール</p>
+        </div>
+      </div>
+
+      <!-- ナビゲーションタブ（モバイル・デスクトップ共通） -->
+      <div class="flex items-center gap-2 sm:gap-4">
+        <button onclick="switchMainTab('editor')" id="nav-editor" class="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg transition-colors bg-brand-50 text-brand-800 font-semibold">
+          <i data-lucide="edit-3" class="w-4 h-4"></i>
+          <span>日報作成</span>
+        </button>
+        <button onclick="switchMainTab('database')" id="nav-database" class="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg transition-colors text-slate-600 hover:bg-slate-100 font-medium">
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span>履歴DB</span>
+          <span id="db-count-badge" class="ml-1 px-1.5 py-0.5 text-xs bg-slate-200 text-slate-700 rounded-full">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== ビュー1：日報作成＆プレビュー（2ペイン） ==================== -->
+    <div id="view-editor" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- 左ペイン：入力フォーム（7カラム） -->
+      <div class="lg:col-span-7 space-y-6">
+        
+        <!-- フォーム上部アクションバー -->
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span id="editing-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              新規作成モード
+            </span>
+            <span id="editing-id-label" class="text-xs text-slate-400 hidden"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="resetFormToNew()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
+              <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
+              クリアして新規
+            </button>
+            <button type="button" onclick="saveReportToDB()" class="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-brand-700 hover:bg-brand-800 rounded-lg shadow-2xs transition-colors">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              データベースに保存
+            </button>
+          </div>
+        </div>
+
+        <!-- 0. 【最上部配置】接客・販売メモ（現場リアルタイムログDB） -->
+        <section class="bg-white rounded-xl p-5 border-2 border-brand-200 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <span class="p-1 bg-amber-100 text-amber-600 rounded-md">
+                  <i data-lucide="zap" class="w-4 h-4"></i>
+                </span>
+                接客・販売メモ（稼働中クイック記録）
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">接客直後にカテゴリと理由をタップして記録。追加した選択肢は自動保存されます</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="interaction-log-count-badge" class="px-2.5 py-1 text-xs font-bold bg-brand-50 text-brand-800 rounded-full border border-brand-200">
+                記録: 0件
+              </span>
+              <button type="button" onclick="generateReflectionFromLogs()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-2xs transition-colors cursor-pointer" title="記録したメモから下の「■所感」文章を自動作成します">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                所感へ自動反映
+              </button>
+            </div>
+          </div>
+
+          <!-- クイック入力フォーム -->
+          <div class="bg-slate-50/90 rounded-xl p-4 border border-slate-200 space-y-3.5">
+            <!-- 1. 成果区分 -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">1. 接客結果（成果区分）</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="selectLogOutcome('購入')" id="outcome-btn-購入" class="outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-emerald-600 text-white border-emerald-600 shadow-2xs cursor-pointer">
+                  購入
+                </button>
+                <button type="button" onclick="selectLogOutcome('クロスセル')" id="outcome-btn-クロスセル" class="outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-100 cursor-pointer">
+                  クロスセル成功
+                </button>
+                <button type="button" onclick="selectLogOutcome('非購入')" id="outcome-btn-非購入" class="outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-100 cursor-pointer">
+                  非購入（離脱）
+                </button>
+              </div>
+            </div>
+
+            <!-- 2. 化粧品カテゴリ（大分類・カスタム追加＆永続保存対応） -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-xs font-bold text-slate-700">2. 対象カテゴリ（複数選択可・自動記録）</label>
+                <button type="button" onclick="toggleInlineTagAdder('cat')" class="text-[11px] font-semibold text-brand-700 hover:text-brand-900 flex items-center gap-0.5 cursor-pointer">
+                  <i data-lucide="plus" class="w-3 h-3"></i>カテゴリを追加
+                </button>
+              </div>
+              <div id="log-category-tags" class="flex flex-wrap gap-1.5">
+                <!-- JSで動的生成 -->
+              </div>
+              <div id="adder-box-cat" class="hidden mt-2 flex items-center gap-1.5">
+                <input type="text" id="new-tag-input-cat" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomOption('cat');}" placeholder="新しいカテゴリ名（例: 下地・プライマー）" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-brand-300 rounded-md focus:ring-1 focus:ring-brand-500 outline-hidden">
+                <button type="button" onclick="addCustomOption('cat')" class="px-3 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 rounded-md">登録</button>
+                <button type="button" onclick="toggleInlineTagAdder('cat')" class="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-700">閉じる</button>
+              </div>
+            </div>
+
+            <!-- 3. 購入理由 / 非購入理由タグ（カスタム追加＆永続保存対応） -->
+            <div id="log-purchase-reasons-wrapper">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-xs font-bold text-emerald-800">3. 購入・クロスセルの決め手（複数選択可・自動記録）</label>
+                <button type="button" onclick="toggleInlineTagAdder('purchase')" class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 flex items-center gap-0.5 cursor-pointer">
+                  <i data-lucide="plus" class="w-3 h-3"></i>購入理由を追加
+                </button>
+              </div>
+              <div id="log-purchase-reason-tags" class="flex flex-wrap gap-1.5">
+                <!-- JSで動的生成 -->
+              </div>
+              <div id="adder-box-purchase" class="hidden mt-2 flex items-center gap-1.5">
+                <input type="text" id="new-tag-input-purchase" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomOption('purchase');}" placeholder="新しい購入理由（例: パケ買い・限定色）" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-emerald-300 rounded-md focus:ring-1 focus:ring-emerald-500 outline-hidden">
+                <button type="button" onclick="addCustomOption('purchase')" class="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md">登録</button>
+                <button type="button" onclick="toggleInlineTagAdder('purchase')" class="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-700">閉じる</button>
+              </div>
+            </div>
+
+            <div id="log-nonpurchase-reasons-wrapper" class="hidden">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-xs font-bold text-rose-800">3. 非購入・離脱の理由（複数選択可・自動記録）</label>
+                <button type="button" onclick="toggleInlineTagAdder('nonpurchase')" class="text-[11px] font-semibold text-rose-700 hover:text-rose-900 flex items-center gap-0.5 cursor-pointer">
+                  <i data-lucide="plus" class="w-3 h-3"></i>離脱理由を追加
+                </button>
+              </div>
+              <div id="log-nonpurchase-reason-tags" class="flex flex-wrap gap-1.5">
+                <!-- JSで動的生成 -->
+              </div>
+              <div id="adder-box-nonpurchase" class="hidden mt-2 flex items-center gap-1.5">
+                <input type="text" id="new-tag-input-nonpurchase" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomOption('nonpurchase');}" placeholder="新しい非購入理由（例: 他社カウンターと比較中）" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-rose-300 rounded-md focus:ring-1 focus:ring-rose-500 outline-hidden">
+                <button type="button" onclick="addCustomOption('nonpurchase')" class="px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-md">登録</button>
+                <button type="button" onclick="toggleInlineTagAdder('nonpurchase')" class="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-700">閉じる</button>
+              </div>
+            </div>
+
+            <!-- 4. 一言メモ＆追加ボタン -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">4. 具体的な状況・一言メモ（任意）</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" id="log-memo-input" onkeydown="if(event.key==='Enter'){event.preventDefault();addInteractionLog();}" placeholder="例: 帰国前の海外客にファンデ・ブラシ・リップをセット提案" class="flex-1 px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-hidden">
+                <button type="button" onclick="addInteractionLog()" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 rounded-lg shadow-2xs transition-colors cursor-pointer">
+                  <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                  メモをDBに追加
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 蓄積された接客メモ一覧 -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">本日の接客ログ一覧</span>
+              <button type="button" onclick="clearCurrentInteractionLogs()" class="text-[11px] text-slate-400 hover:text-rose-600 transition-colors">
+                ログを全消去
+              </button>
+            </div>
+            <div id="interaction-logs-list" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+              <!-- JSで動的生成 -->
+            </div>
+          </div>
+        </section>
+
+        <!-- 1. 基本情報・店舗・交通費 -->
+        <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="store" class="w-4 h-4 text-brand-600"></i>
+              基本情報・店舗・交通費
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 開催日 -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">開催日 <span class="text-rose-500">*</span></label>
+              <div class="flex items-center gap-2">
+                <input type="date" id="input-date" onchange="handleDateChange()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+                <span id="formatted-date-preview" class="shrink-0 px-2.5 py-2 bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200">
+                  12月12日(土)
+                </span>
+              </div>
+            </div>
+
+            <!-- 応対人数 -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">応対人数</label>
+              <div class="flex items-center gap-1.5">
+                <input type="text" id="input-customers" oninput="updatePreview()" placeholder="例: 約50名" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+              </div>
+              <div class="flex flex-wrap gap-1 mt-1.5">
+                <button type="button" onclick="setQuickValue('input-customers', '約30名')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">約30名</button>
+                <button type="button" onclick="setQuickValue('input-customers', '約40名')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">約40名</button>
+                <button type="button" onclick="setQuickValue('input-customers', '約50名')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">約50名</button>
+                <button type="button" onclick="setQuickValue('input-customers', '約60名')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">約60名</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 店舗・クライアント -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">店舗名 <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-store" oninput="updatePreview()" placeholder="例: 渋谷ロフト" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+              <div id="store-presets" class="flex flex-wrap gap-1 mt-1.5">
+                <!-- JSで動的生成 -->
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">推販クライアント表記（括弧内）</label>
+              <input type="text" id="input-client" oninput="updatePreview()" placeholder="例: STORiiYさま推販" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+              <div class="flex flex-wrap gap-1 mt-1.5">
+                <button type="button" onclick="setQuickValue('input-client', 'STORiiYさま推販')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">STORiiYさま推販</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 交通費 -->
+          <div class="pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-semibold text-slate-700">交通費（区間 ＆ 往復金額）</label>
+              <span class="text-[11px] text-slate-400">過去のルートから呼出可能</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-8">
+                <input type="text" id="input-route" oninput="updatePreview()" placeholder="例: 善行-中央林間-渋谷" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+              </div>
+              <div class="sm:col-span-4 relative">
+                <span class="absolute left-3 top-2 text-sm text-slate-400">¥</span>
+                <input type="number" id="input-fare" oninput="updatePreview()" placeholder="1284" class="w-full pl-7 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+              </div>
+            </div>
+            <div id="route-presets" class="flex flex-wrap gap-1.5 mt-2">
+              <!-- JSで過去のルート履歴を表示 -->
+            </div>
+          </div>
+
+          <!-- 近隣入店 -->
+          <div class="pt-2 border-t border-slate-100">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">近隣入店ブランド</label>
+            <input type="text" id="input-neighbors" oninput="updatePreview()" placeholder="例: Vim beauty, AESTRA, シークルーノ, TAKAMI" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+            <div id="neighbor-presets" class="flex flex-wrap gap-1 mt-1.5">
+              <!-- JSで過去の近隣ブランド履歴＋デフォルトを動的生成 -->
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 目標・売上・販売点数サマリー -->
+        <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="trending-up" class="w-4 h-4 text-brand-600"></i>
+              目標・売上・販売点数
+            </h2>
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input type="checkbox" id="toggle-auto-calc" checked onchange="toggleAutoCalcMode()" class="w-4 h-4 text-brand-600 rounded border-slate-300 focus:ring-brand-500">
+              <span class="text-xs font-medium text-slate-700">商品内訳から売上・点数を自動集計</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <!-- 目標金額 -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">目標金額（円）</label>
+              <div class="relative">
+                <input type="number" id="input-target" oninput="updatePreview()" placeholder="100000" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden">
+                <span class="absolute right-3 top-2 text-xs text-slate-400">円</span>
+              </div>
+              <div class="flex gap-1 mt-1.5">
+                <button type="button" onclick="setQuickValue('input-target', '80000')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">8万</button>
+                <button type="button" onclick="setQuickValue('input-target', '100000')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">10万</button>
+                <button type="button" onclick="setQuickValue('input-target', '120000')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">12万</button>
+                <button type="button" onclick="setQuickValue('input-target', '150000')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded">15万</button>
+              </div>
+            </div>
+
+            <!-- 売上金額 -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">売上金額（円）</label>
+              <div class="relative">
+                <input type="number" id="input-sales" oninput="updatePreview()" placeholder="82100" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-50 font-semibold text-slate-800 focus:ring-2 focus:ring-brand-500 outline-hidden">
+                <span class="absolute right-3 top-2 text-xs text-slate-400">円</span>
+              </div>
+              <p id="achievement-rate-label" class="text-[11px] font-medium text-slate-500 mt-1.5">達成率: --%</p>
+            </div>
+
+            <!-- 販売点数 -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">販売点数（点）</label>
+              <div class="relative">
+                <input type="number" id="input-units" oninput="updatePreview()" placeholder="47" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-50 font-semibold text-slate-800 focus:ring-2 focus:ring-brand-500 outline-hidden">
+                <span class="absolute right-3 top-2 text-xs text-slate-400">点</span>
+              </div>
+              <p id="avg-unit-price-label" class="text-[11px] text-slate-500 mt-1.5">客単価/点単価目安: --円</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 販売商品内訳（ブランド別グループ管理） -->
+        <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i data-lucide="shopping-bag" class="w-4 h-4 text-brand-600"></i>
+                販売商品内訳（ブランド別・自動小計）
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">単価と数量を入れると小計・総売上が自動計算されます（小計の手入力上書きも可）</p>
+            </div>
+            <button type="button" onclick="addBrandBlock()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              ブランド枠を追加
+            </button>
+          </div>
+
+          <!-- POS売上詳細画像インポート（AI自動抽出エリア） -->
+          <div id="pos-image-dropzone"
+               ondragover="handleImageDragOver(event)"
+               ondragleave="handleImageDragLeave(event)"
+               ondrop="handleImageDrop(event)"
+               class="relative border-2 border-dashed border-brand-200 hover:border-brand-400 bg-brand-50/40 rounded-xl p-4 transition-all">
+            <input type="file" id="pos-image-input" accept="image/*" class="hidden" onchange="handleImageFileSelect(event)">
+            
+            <div id="pos-upload-idle" class="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-white text-brand-700 rounded-lg shadow-2xs border border-brand-100 shrink-0">
+                  <i data-lucide="scan-line" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <p class="text-xs sm:text-sm font-bold text-slate-800">POS売上詳細画像をインポート（自動入力）</p>
+                  <p class="text-[11px] text-slate-500 mt-0.5">店舗から受け取った売上詳細のスクショ・写真をドラッグ＆ドロップ、選択、または貼り付け（Ctrl+V）で商品名・数量・小計を自動抽出します</p>
+                </div>
+              </div>
+              <button type="button" onclick="document.getElementById('pos-image-input').click()" class="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-brand-700 hover:bg-brand-800 rounded-lg shadow-2xs transition-colors cursor-pointer">
+                <i data-lucide="image-plus" class="w-4 h-4"></i>
+                画像を選択して解析
+              </button>
+            </div>
+
+            <!-- 解析中ローディング表示 -->
+            <div id="pos-upload-loading" class="hidden py-3 flex items-center justify-center gap-3 text-brand-800">
+              <svg class="animate-spin h-5 w-5 text-brand-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span class="text-xs sm:text-sm font-bold">画像を解析して商品内訳・小計を抽出しています...</span>
+            </div>
+
+            <!-- プレビューサムネイル＆再解析バー -->
+            <div id="pos-upload-result-bar" class="hidden mt-3 pt-3 border-t border-brand-200/70 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 overflow-hidden">
+                <img id="pos-preview-thumb" src="" alt="POS売上画像" class="w-10 h-10 object-cover rounded border border-slate-300 shrink-0">
+                <div class="truncate">
+                  <p id="pos-file-name" class="text-xs font-semibold text-slate-700 truncate">pos_report.png</p>
+                  <p class="text-[11px] text-emerald-700 font-medium">抽出完了（下の明細テーブルで数量や金額の微調整が可能です）</p>
+                </div>
+              </div>
+              <button type="button" onclick="document.getElementById('pos-image-input').click()" class="shrink-0 text-xs text-brand-700 hover:text-brand-900 font-semibold underline">
+                別の画像を読み込む
+              </button>
+            </div>
+          </div>
+
+          <!-- ブランドブロック一覧コンテナ -->
+          <div id="brand-blocks-container" class="space-y-5">
+            <!-- JSで動的レンダリング -->
+          </div>
+        </section>
+
+        <!-- 4. 所感＆引継ぎ追記 -->
+        <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="message-square-text" class="w-4 h-4 text-brand-600"></i>
+              所感・振り返り・引継ぎ追記
+            </h2>
+            <button type="button" id="btn-generate-reflection" onclick="generateReflectionFromLogs()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-2xs transition-colors cursor-pointer">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              接客DBから所感文を自動生成
+            </button>
+          </div>
+
+          <!-- 所感 -->
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label class="block text-xs font-semibold text-slate-700">■所感</label>
+              <span class="text-[11px] text-slate-400">ワンクリック定型フレーズ挿入</span>
+            </div>
+            <!-- フレーズ挿入タグ -->
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              <button type="button" onclick="insertReflectionSnippet('target')" class="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 rounded-md border border-slate-200 transition-colors">
+                + 目標着地報告
+              </button>
+              <button type="button" onclick="insertReflectionSnippet('inbound')" class="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 rounded-md border border-slate-200 transition-colors">
+                + 海外客クロスセル
+              </button>
+              <button type="button" onclick="insertReflectionSnippet('cross_brand')" class="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 rounded-md border border-slate-200 transition-colors">
+                + ブランド間/連れ客提案
+              </button>
+              <button type="button" onclick="insertReflectionSnippet('counseling')" class="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 rounded-md border border-slate-200 transition-colors">
+                + お悩み解決・納得購入
+              </button>
+              <button type="button" onclick="insertReflectionSnippet('challenge')" class="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 rounded-md border border-slate-200 transition-colors">
+                + 離脱課題・次回アクション
+              </button>
+            </div>
+            <textarea id="input-reflection" rows="10" oninput="updatePreview()" placeholder="上の「接客DBから所感文を自動生成」ボタンを押すか、直接記入してください..." class="w-full p-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden leading-relaxed"></textarea>
+          </div>
+
+          <!-- 追記（引継ぎ事項など） -->
+          <div class="pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-semibold text-slate-700">【追記】（次回入店者への引継ぎ・什器/テスター状況など）</label>
+              <span class="text-[11px] text-slate-400">※空欄時は出力テキストから自動省略されます</span>
+            </div>
+            <textarea id="input-postscript" rows="4" oninput="updatePreview()" placeholder="例: 12/12に渋谷ロフトへ入店される方へ。テスター配置や什器状況の共有など..." class="w-full p-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-hidden leading-relaxed"></textarea>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- 右ペイン：リアルタイム出力プレビュー（5カラム・スティッキー） -->
+      <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <!-- プレビューヘッダー -->
+          <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="file-text" class="w-4 h-4 text-brand-300"></i>
+              <span class="text-sm font-bold">出力プレビュー（報告用テキスト）</span>
+            </div>
+            <span id="char-count-badge" class="text-xs text-slate-300 bg-slate-700 px-2 py-0.5 rounded">0文字</span>
+          </div>
+
+          <!-- アクションボタン群 -->
+          <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2">
+            <button type="button" onclick="copyReportText()" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-lg shadow-xs transition-all cursor-pointer">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              ワンクリックで日報をコピー
+            </button>
+            <button type="button" onclick="saveReportToDB()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-sm font-semibold text-brand-800 bg-white hover:bg-brand-50 border border-slate-300 rounded-lg transition-colors cursor-pointer" title="データベースに保存">
+              <i data-lucide="database" class="w-4 h-4 text-brand-600"></i>
+              <span>保存</span>
+            </button>
+          </div>
+
+          <!-- テキスト出力エリア -->
+          <div class="p-4 bg-slate-50/50">
+            <textarea id="output-preview" readonly rows="26" class="w-full p-4 text-xs sm:text-sm font-mono bg-white text-slate-800 border border-slate-200 rounded-lg focus:outline-hidden resize-y leading-relaxed select-all"></textarea>
+          </div>
+        </div>
+
+        <!-- 使い方ヒントカード -->
+        <div class="bg-brand-50/70 rounded-xl p-4 border border-brand-100 text-xs text-brand-800 space-y-1.5">
+          <p class="font-bold flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-600"></i>
+            便利な使い方のヒント
+          </p>
+          <ul class="list-disc list-inside space-y-1 text-brand-700 pl-1">
+            <li>「保存」を押すとブラウザ内の履歴データベースに蓄積されます。</li>
+            <li>連勤時などは「履歴DB」から前回の報告を<strong>「複製して新規作成」</strong>すると、店舗・交通費・商品リストを引き継いで数分で作成できます。</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ==================== ビュー2：過去の報告履歴データベース ==================== -->
+    <div id="view-database" class="hidden space-y-6">
+      
+      <!-- データベースヘッダー＆検索・CSV出力 -->
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="database" class="w-5 h-5 text-brand-700"></i>
+              業務報告履歴データベース
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">保存された過去の日報データの検索・再編集・複製・CSV一括出力が行えます</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="exportToCSV()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-2xs transition-colors">
+              <i data-lucide="download" class="w-4 h-4 text-emerald-600"></i>
+              CSVエクスポート (Excel対応)
+            </button>
+            <button type="button" onclick="switchMainTab('editor'); resetFormToNew();" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-700 hover:bg-brand-800 rounded-lg shadow-2xs transition-colors">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              新しい日報を作成
+            </button>
+          </div>
+        </div>
+
+        <!-- 検索・フィルタバー -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+          <div class="sm:col-span-2 relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            <input type="text" id="db-search-input" oninput="renderDatabaseList()" placeholder="店舗名、日付、商品名、所感キーワードで検索..." class="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-hidden">
+          </div>
+          <div>
+            <select id="db-store-filter" onchange="renderDatabaseList()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-hidden bg-white">
+              <option value="">すべての店舗を表示</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- サマリーKPIカード -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <p class="text-xs text-slate-500 font-medium">累計報告件数</p>
+          <p id="kpi-total-reports" class="text-xl font-bold text-slate-800 mt-1">0件</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <p class="text-xs text-slate-500 font-medium">累計売上金額</p>
+          <p id="kpi-total-sales" class="text-xl font-bold text-brand-700 mt-1">¥0</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <p class="text-xs text-slate-500 font-medium">累計販売点数</p>
+          <p id="kpi-total-units" class="text-xl font-bold text-slate-800 mt-1">0点</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <p class="text-xs text-slate-500 font-medium">累計接客メモDB数</p>
+          <p id="kpi-total-logs" class="text-xl font-bold text-indigo-600 mt-1">0件</p>
+        </div>
+      </div>
+
+      <!-- 履歴リストコンテナ -->
+      <div id="db-list-container" class="space-y-3">
+        <!-- JSで動的生成 -->
+      </div>
+
+      <!-- 全接客ログ横断分析・データベースビュー -->
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="tags" class="w-4 h-4 text-indigo-600"></i>
+              接客・購入/非購入理由 蓄積データベース（全稼働横断）
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">日々の接客中に記録したカテゴリ・購入理由・離脱理由の傾向を確認できます</p>
+          </div>
+          <button type="button" onclick="exportInteractionLogsCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            接客メモDBのみCSV出力
+          </button>
+        </div>
+        <div id="db-all-logs-summary" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- JSで集計描画 -->
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- 商品マスタ選択用のdatalist -->
+  <datalist id="product-master-list"></datalist>
+
+  <script>
+    // =========================================================================
+    // 1. マスタデータ・定数定義
+    // =========================================================================
+    const STORAGE_KEY = 'promo_daily_reports_db_v1';
+    const OPTIONS_STORAGE_KEY = 'promo_custom_options_db_v1';
+
+    // 商品プリセットマスタ（ブランド、商品名、参考単価）
+    const DEFAULT_PRODUCT_MASTER = [
+      // Pyt
+      { brand: 'Pyt', name: 'Pytゲンバリップティント01', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップティント02', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップティント08', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップティント09', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップグロッシー01', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップグロッシー02', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップグロッシー03', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップグロッシー04', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップグロッシー05', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリップグロス', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリキッドチーク01', price: 1760 },
+      { brand: 'Pyt', name: 'Pytゲンバリキッドチーク03', price: 1760 },
+      { brand: 'Pyt', name: 'Pytニンチグリッター01', price: 1650 },
+      { brand: 'Pyt', name: 'Pytニンチグリッター02', price: 1650 },
+      { brand: 'Pyt', name: 'Pytニンチグリッター03', price: 1650 },
+      { brand: 'Pyt', name: 'Pytゲンバスキンファンデーション17', price: 2420 },
+      // THE FUTURE
+      { brand: 'THE FUTURE', name: 'ザフューチャーCCBBスポンジ付', price: 1980 },
+      { brand: 'THE FUTURE', name: 'ザフューチャーカラーチェンジBB', price: 1500 },
+      { brand: 'THE FUTURE', name: 'ザフューチャースキンカバーコンシーラー', price: 1380 }
+    ];
+
+    // 店舗プリセット
+    const DEFAULT_STORES = [
+      { store: '渋谷ロフト', client: 'STORiiYさま推販' },
+      { store: '池袋ロフト', client: 'STORiiYさま推販' },
+      { store: '銀座ロフト', client: 'STORiiYさま推販' },
+      { store: '横浜ロフト', client: 'STORiiYさま推販' },
+      { store: '新宿ロフト', client: 'STORiiYさま推販' }
+    ];
+
+    const DEFAULT_NEIGHBORS = [
+      'Vim beauty', 'AESTRA', 'シークルーノ', 'TAKAMI', 'TIRTIR', 'Wonjungyo'
+    ];
+
+    // 接客ログ用デフォルトマスタ（化粧品大分類・購入理由・非購入理由）
+    const DEFAULT_COSMETIC_CATEGORIES = [
+      'リップ', 'ファンデーション', 'チーク', 'グリッター', 'グロス', 'BBクリーム', 'コンシーラー', 'ブラシ・ツール', 'その他'
+    ];
+
+    const DEFAULT_PURCHASE_REASON_TAGS = [
+      '悩み・好みへの提案納得',
+      '色味・質感の気に入られ',
+      'クロスセル提案成功',
+      '帰国前・まとめ買い',
+      'お連れ様（男性等）への提案成功',
+      'SNS・口コミを見て指名買い'
+    ];
+
+    const DEFAULT_NON_PURCHASE_REASON_TAGS = [
+      'グループ来店で検討後離脱',
+      '種類が多く迷い・決めきれず',
+      '色味・在庫欠品',
+      '価格・予算見送り',
+      'テスター不足・状態'
+    ];
+
+    // ユーザー追加分を含む動的管理オプション（localStorageに永続保存）
+    let userOptionsState = {
+      categories: [...DEFAULT_COSMETIC_CATEGORIES],
+      purchaseReasons: [...DEFAULT_PURCHASE_REASON_TAGS],
+      nonPurchaseReasons: [...DEFAULT_NON_PURCHASE_REASON_TAGS],
+      customCategories: [],
+      customPurchaseReasons: [],
+      customNonPurchaseReasons: [],
+      stores: [...DEFAULT_STORES],
+      neighbors: [...DEFAULT_NEIGHBORS],
+      products: [...DEFAULT_PRODUCT_MASTER]
+    };
+
+    // 所感挿入用スニペット
+    const REFLECTION_SNIPPETS = {
+      target: '目標売上10万円に対し、約8.2万円での着地となりました。\n\n',
+      inbound: '販売実績として、海外のお客さまへのクロスセルを実施できました。お悩みやご希望に合わせて複数アイテムをご提案し、まとめてご購入いただくことができました。\n\n',
+      cross_brand: 'また、ブランド間でのクロスセルにも繋がりました。お連れさまにも美容に関心を持っていただき、アイテムをご紹介したことで購入に繋がりました。\n\n',
+      counseling: '商品を探されているお客さまの多くは、種類が多くどれを選べばよいかわからないというお悩みをお持ちでした。そのためお客さまの悩みや好みに合わせて商品をご提案し、納得していただくことで購入に繋げることができました。\n\n',
+      challenge: '一方で、グループで来店されるお客さまは接客時の反応が良くても検討時間を設けた後に離脱されるケースもありました。\n\n今後は、グループ客へのアプローチ方法を工夫するとともにより効率的に購入へ繋げられる接客を目指してまいります。'
+    };
+
+    // 初回起動用デモデータ（ユーザー提示の12月12日(土) 渋谷ロフト報告）
+    const INITIAL_DEMO_REPORT = {
+      id: 'demo-20261212-shibuya',
+      date: '2026-12-12',
+      store: '渋谷ロフト',
+      client: 'STORiiYさま推販',
+      route: '善行-中央林間-渋谷',
+      fare: '1284',
+      target: 100000,
+      sales: 82100,
+      units: 47,
+      autoCalc: true,
+      customers: '約50名',
+      neighbors: 'Vim beauty, AESTRA, シークルーノ, TAKAMI',
+      brands: [
+        {
+          id: 'brand-pyt',
+          name: 'Pyt',
+          items: [
+            { name: 'Pytゲンバリップティント08', price: 1760, qty: 10 },
+            { name: 'Pytゲンバリキッドチーク03', price: 1760, qty: 3 },
+            { name: 'Pytゲンバリップティント09', price: 1760, qty: 3 },
+            { name: 'Pytゲンバリップグロッシー03', price: 1760, qty: 3 },
+            { name: 'Pytゲンバリップグロッシー05', price: 1760, qty: 3 },
+            { name: 'Pytゲンバリップティント01', price: 1760, qty: 2 },
+            { name: 'Pytゲンバリップグロス', price: 1760, qty: 2 },
+            { name: 'Pytゲンバリキッドチーク01', price: 1760, qty: 2 },
+            { name: 'Pytゲンバリップグロッシー04', price: 1760, qty: 2 },
+            { name: 'Pytニンチグリッター01', price: 1650, qty: 1 },
+            { name: 'Pytニンチグリッター02', price: 1650, qty: 1 },
+            { name: 'Pytニンチグリッター03', price: 1650, qty: 1 },
+            { name: 'Pytゲンバリップティント02', price: 1760, qty: 1 },
+            { name: 'Pytゲンバスキンファンデーション17', price: 2420, qty: 1 },
+            { name: 'Pytゲンバリップグロッシー01', price: 1760, qty: 1 },
+            { name: 'Pytゲンバリップグロッシー02', price: 1760, qty: 1 }
+          ],
+          subtotalOverride: 65900,
+          useCustomSubtotal: true,
+          multiplierChar: '×',
+          subtotalFormatComma: true,
+          note: ''
+        },
+        {
+          id: 'brand-thefuture',
+          name: 'THE FUTURE',
+          items: [
+            { name: 'ザフューチャーCCBBスポンジ付', price: 1980, qty: 3 },
+            { name: 'ザフューチャーカラーチェンジBB', price: 1500, qty: 5 },
+            { name: 'ザフューチャースキンカバーコンシーラー', price: 1380, qty: 2 }
+          ],
+          subtotalOverride: 16200,
+          useCustomSubtotal: true,
+          multiplierChar: 'x',
+          subtotalFormatComma: false,
+          note: '*THE FUTUREはPOSから紹介から購入に繋がったもののみに抜粋しております。'
+        }
+      ],
+      interactionLogs: [
+        {
+          id: 'log-demo-1',
+          time: '13:20',
+          outcome: 'クロスセル',
+          categories: ['ファンデーション', 'ブラシ・ツール', 'リップ'],
+          reasons: ['帰国前・まとめ買い', 'クロスセル提案成功'],
+          memo: '帰国前の最後のお買い物に来られた海外のお客さまにまとめてご購入いただいた（計3回海外客クロスセル実施）'
+        },
+        {
+          id: 'log-demo-2',
+          time: '15:10',
+          outcome: 'クロスセル',
+          categories: ['BBクリーム', 'リップ'],
+          reasons: ['お連れ様（男性等）への提案成功', 'クロスセル提案成功'],
+          memo: 'Pyt接客時にお連れさまの男性が美容に関心を持たれたためTHE FUTUREのBBクリームをご紹介し購入'
+        },
+        {
+          id: 'log-demo-3',
+          time: '16:45',
+          outcome: '購入',
+          categories: ['リップ'],
+          reasons: ['悩み・好みへの提案納得'],
+          memo: '商品数が多くどれを選べばいいか迷われていたが、悩みや好みに合わせてご提案し納得購入'
+        },
+        {
+          id: 'log-demo-4',
+          time: '18:05',
+          outcome: '非購入',
+          categories: ['リップ', 'チーク'],
+          reasons: ['グループ来店で検討後離脱'],
+          memo: 'グループで来店されたお客さまは接客時の反応が良くても検討時間を設けた後に棚へ戻され購入に至らず'
+        }
+      ],
+      reflection: `目標売上10万円に対し、約8.2万円での着地となり、目標未達となりました。
+
+販売実績として、海外のお客さまへのPytのクロスセルを3回ほど実施できました。帰国前の最後のお買い物に来られた海外のお客さまには、ファンデーション・ブラシ・リップをまとめてご購入いただくことができました。
+
+また、PytとTHE FUTUREのクロスセルにも繋がりました。特にお連れさまの男性が美容に関心を持ってくださったため、THE FUTUREのBBクリームをご紹介し、購入に繋がったこともありました。
+
+リップを探されているお客さまの多くは、商品数が多く、どれを選べばよいかわからないというお悩みをお持ちでした。そのためお客さまの悩みや好みに合わせて商品をご提案し、Pytのリップがご自身に合っていると納得していただくことで購入に繋げることができました。
+
+一方で、グループで来店されるお客さまは接客時の反応が良くても検討時間を設けた後に商品を棚へ戻され購入に至らないケースもありました。
+
+今後は、グループで来店されるお客さまへのアプローチ方法を工夫するとともにより効率的に購入へ繋げられる接客を目指してまいります。`,
+      postscript: `12/12に渋谷ロフトへ入店される方へ。
+ゲンバ グロス03のテスターが誤って05の枠に入っており、05の枠にも05のテスターが入っている状況です。
+奥の什器になりますので、スタッフの方へ確認をお願いいたします。`,
+      updatedAt: '2026-12-12T21:00:00.000Z'
+    };
+
+    // =========================================================================
+    // 2. アプリケーション状態管理
+    // =========================================================================
+    let reportsDB = [];
+    let currentEditingId = null; // nullの場合は新規作成、文字列の場合は既存編集
+    let brandBlocksState = [];   // 現在のフォームのブランド内訳配列
+    let currentInteractionLogs = []; // 現在のフォームに紐づく接客メモ配列
+
+    // 接客メモ入力フォームの一時選択状態
+    let activeLogOutcome = '購入';
+    let selectedLogCategories = new Set();
+    let selectedLogReasons = new Set();
+
+    // =========================================================================
+    // 3. 初期化処理
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadUserOptionsFromStorage();
+      initProductDatalist();
+      initInteractionLogSelectorUI();
+      initPasteImageListener();
+      loadDatabaseFromStorage();
+      renderStorePresets();
+      renderNeighborPresets();
+      renderRoutePresets();
+
+      // 初回起動時にデモデータロード、または最新状態初期化
+      if (reportsDB.length > 0) {
+        loadReportIntoForm(reportsDB[0], false);
+      } else {
+        resetFormToNew();
+      }
+
+      updateDBCountBadge();
+      lucide.createIcons();
+    });
+
+    // 選択肢・タグ・マスタをlocalStorageから復元
+    function loadUserOptionsFromStorage() {
+      try {
+        const raw = localStorage.getItem(OPTIONS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          userOptionsState = {
+            categories: parsed.categories || [...DEFAULT_COSMETIC_CATEGORIES],
+            purchaseReasons: parsed.purchaseReasons || [...DEFAULT_PURCHASE_REASON_TAGS],
+            nonPurchaseReasons: parsed.nonPurchaseReasons || [...DEFAULT_NON_PURCHASE_REASON_TAGS],
+            customCategories: parsed.customCategories || [],
+            customPurchaseReasons: parsed.customPurchaseReasons || [],
+            customNonPurchaseReasons: parsed.customNonPurchaseReasons || [],
+            stores: parsed.stores || [...DEFAULT_STORES],
+            neighbors: parsed.neighbors || [...DEFAULT_NEIGHBORS],
+            products: parsed.products || [...DEFAULT_PRODUCT_MASTER]
+          };
+        }
+      } catch (e) {
+        console.error('Options load error:', e);
+      }
+    }
+
+    function saveUserOptionsToStorage() {
+      try {
+        localStorage.setItem(OPTIONS_STORAGE_KEY, JSON.stringify(userOptionsState));
+      } catch (e) {
+        console.error('Options save error:', e);
+      }
+    }
+
+    // 商品datalistの初期化（ユーザー登録商品も反映）
+    function initProductDatalist() {
+      const datalist = document.getElementById('product-master-list');
+      datalist.innerHTML = userOptionsState.products.map(p =>
+        `<option value="${escapeHtml(p.name)}">${escapeHtml(p.brand || '商品')} ${p.price ? `(参考単価: ¥${Number(p.price).toLocaleString()})` : ''}</option>`
+      ).join('');
+    }
+
+    // LocalStorageからDB読み込み（空ならデモデータ投入）
+    function loadDatabaseFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          reportsDB = JSON.parse(raw);
+        } else {
+          reportsDB = [JSON.parse(JSON.stringify(INITIAL_DEMO_REPORT))];
+          saveDatabaseToStorage();
+        }
+      } catch (e) {
+        console.error('Storage load error:', e);
+        reportsDB = [JSON.parse(JSON.stringify(INITIAL_DEMO_REPORT))];
+      }
+    }
+
+    function saveDatabaseToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(reportsDB));
+        updateDBCountBadge();
+      } catch (e) {
+        showToast('ブラウザの保存容量の上限に達しました', 'error');
+      }
+    }
+
+    function updateDBCountBadge() {
+      const badge = document.getElementById('db-count-badge');
+      if (badge) badge.textContent = reportsDB.length;
+    }
+
+    // =========================================================================
+    // 4. UI・タブ切替・ユーティリティ
+    // =========================================================================
+    function switchMainTab(tabName) {
+      const editorView = document.getElementById('view-editor');
+      const dbView = document.getElementById('view-database');
+      const navEditor = document.getElementById('nav-editor');
+      const navDb = document.getElementById('nav-database');
+
+      if (tabName === 'editor') {
+        editorView.classList.remove('hidden');
+        dbView.classList.add('hidden');
+        navEditor.className = 'flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg transition-colors bg-brand-50 text-brand-800 font-semibold';
+        navDb.className = 'flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg transition-colors text-slate-600 hover:bg-slate-100 font-medium';
+      } else {
+        editorView.classList.add('hidden');
+        dbView.classList.remove('hidden');
+        navDb.className = 'flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg transition-colors bg-brand-50 text-brand-800 font-semibold';
+        navEditor.className = 'flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg transition-colors text-slate-600 hover:bg-slate-100 font-medium';
+        populateStoreFilterOptions();
+        renderDatabaseList();
+      }
+      lucide.createIcons();
+    }
+
+    // 日付文字列 (YYYY-MM-DD) を "12月12日(土)" 形式に変換
+    function formatJapaneseDateWithDay(dateStr) {
+      if (!dateStr) return '';
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10);
+      const day = parseInt(parts[2], 10);
+      const dateObj = new Date(year, month - 1, day);
+      if (isNaN(dateObj.getTime())) return dateStr;
+      const days = ['日', '月', '火', '水', '木', '金', '土'];
+      const dayName = days[dateObj.getDay()];
+      return `${month}月${day}日(${dayName})`;
+    }
+
+    function handleDateChange() {
+      const dateVal = document.getElementById('input-date').value;
+      document.getElementById('formatted-date-preview').textContent = formatJapaneseDateWithDay(dateVal) || '未選択';
+      updatePreview();
+    }
+
+    function setQuickValue(elementId, value) {
+      const el = document.getElementById(elementId);
+      if (el) {
+        el.value = value;
+        updatePreview();
+      }
+    }
+
+    function appendNeighbor(brandName) {
+      const el = document.getElementById('input-neighbors');
+      const current = el.value.trim();
+      if (!current) {
+        el.value = brandName;
+      } else {
+        const list = current.split(',').map(s => s.trim()).filter(Boolean);
+        if (!list.includes(brandName)) {
+          list.push(brandName);
+          el.value = list.join(', ');
+        }
+      }
+      updatePreview();
+    }
+
+    function renderStorePresets() {
+      const container = document.getElementById('store-presets');
+      container.innerHTML = userOptionsState.stores.map(item => `
+        <button type="button" onclick="applyStorePreset('${escapeHtml(item.store)}', '${escapeHtml(item.client || '')}')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 rounded transition-colors cursor-pointer">
+          ${escapeHtml(item.store)}
+        </button>
+      `).join('');
+    }
+
+    function renderNeighborPresets() {
+      const container = document.getElementById('neighbor-presets');
+      if (!container) return;
+      container.innerHTML = '<span class="text-[11px] text-slate-400 py-0.5 mr-1">クイック追加:</span>' +
+        userOptionsState.neighbors.map(brand => `
+          <button type="button" onclick="appendNeighbor('${escapeHtml(brand)}')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded cursor-pointer">+ ${escapeHtml(brand)}</button>
+        `).join('');
+    }
+
+    function applyStorePreset(store, client) {
+      document.getElementById('input-store').value = store;
+      if (client) document.getElementById('input-client').value = client;
+      updatePreview();
+    }
+
+    function renderRoutePresets() {
+      const container = document.getElementById('route-presets');
+      // DBからユニークなルートを抽出
+      const routeMap = new Map();
+      reportsDB.forEach(r => {
+        if (r.route && !routeMap.has(r.route)) {
+          routeMap.set(r.route, r.fare || '');
+        }
+      });
+      if (routeMap.size === 0) {
+        routeMap.set('善行-中央林間-渋谷', '1284');
+      }
+      let html = '<span class="text-[11px] text-slate-400 py-0.5">履歴ルート:</span>';
+      routeMap.forEach((fare, route) => {
+        html += `
+          <button type="button" onclick="applyRoutePreset('${route}', '${fare}')" class="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 rounded border border-slate-200 transition-colors">
+            ${route} (¥${fare})
+          </button>
+        `;
+      });
+      container.innerHTML = html;
+    }
+
+    function applyRoutePreset(route, fare) {
+      document.getElementById('input-route').value = route;
+      document.getElementById('input-fare').value = fare;
+      updatePreview();
+    }
+
+    function insertReflectionSnippet(key) {
+      const textarea = document.getElementById('input-reflection');
+      const snippet = REFLECTION_SNIPPETS[key] || '';
+      const current = textarea.value;
+      if (current && !current.endsWith('\n')) {
+        textarea.value = current + '\n\n' + snippet;
+      } else {
+        textarea.value = current + snippet;
+      }
+      textarea.focus();
+      updatePreview();
+    }
+
+    // =========================================================================
+    // 5. 販売商品内訳（ブランドブロック）管理＆自動計算ロジック
+    // =========================================================================
+    function addBrandBlock(brandName = '', items = null) {
+      const newBlock = {
+        id: 'brand-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+        name: brandName,
+        items: items || [{ name: '', price: '', qty: 1 }],
+        subtotalOverride: 0,
+        useCustomSubtotal: false,
+        multiplierChar: '×',
+        subtotalFormatComma: true,
+        note: ''
+      };
+      brandBlocksState.push(newBlock);
+      renderBrandBlocks();
+      updatePreview();
+    }
+
+    function removeBrandBlock(blockIndex) {
+      brandBlocksState.splice(blockIndex, 1);
+      renderBrandBlocks();
+      updatePreview();
+    }
+
+    function addProductRow(blockIndex) {
+      brandBlocksState[blockIndex].items.push({ name: '', price: '', qty: 1 });
+      // 商品追加時は自動小計計算に切り替えやすくする
+      brandBlocksState[blockIndex].useCustomSubtotal = false;
+      renderBrandBlocks();
+      updatePreview();
+    }
+
+    function removeProductRow(blockIndex, itemIndex) {
+      brandBlocksState[blockIndex].items.splice(itemIndex, 1);
+      brandBlocksState[blockIndex].useCustomSubtotal = false;
+      renderBrandBlocks();
+      updatePreview();
+    }
+
+    function handleProductFieldChange(blockIndex, itemIndex, field, value) {
+      const item = brandBlocksState[blockIndex].items[itemIndex];
+      if (field === 'name') {
+        item.name = value;
+        // マスタに一致する商品名があれば単価を自動補完
+        const matched = userOptionsState.products.find(p => p.name === value.trim());
+        if (matched && (!item.price || item.price === 0)) {
+          item.price = matched.price;
+        }
+      } else if (field === 'price') {
+        item.price = value === '' ? '' : Number(value);
+      } else if (field === 'qty') {
+        item.qty = value === '' ? 0 : Number(value);
+      }
+      // 行編集時は自動小計計算を有効化
+      brandBlocksState[blockIndex].useCustomSubtotal = false;
+      renderBrandBlocks();
+      updatePreview();
+    }
+
+    function handleBrandMetaChange(blockIndex, field, value) {
+      const block = brandBlocksState[blockIndex];
+      if (field === 'name') block.name = value;
+      if (field === 'note') block.note = value;
+      if (field === 'subtotalOverride') {
+        block.subtotalOverride = value === '' ? 0 : Number(value);
+        block.useCustomSubtotal = true;
+      }
+      if (field === 'resetSubtotalAuto') {
+        block.useCustomSubtotal = false;
+        renderBrandBlocks();
+      }
+      updatePreview();
+    }
+
+    // ブランドブロックごとの小計・点数を算出
+    function calculateBrandStats(block) {
+      let calcAmount = 0;
+      let totalQty = 0;
+      block.items.forEach(item => {
+        const qty = Number(item.qty) || 0;
+        const price = Number(item.price) || 0;
+        if (item.name && item.name.trim() !== '') {
+          totalQty += qty;
+          calcAmount += price * qty;
+        }
+      });
+      const finalSubtotal = block.useCustomSubtotal ? (Number(block.subtotalOverride) || 0) : calcAmount;
+      return {
+        calculatedAmount: calcAmount,
+        finalSubtotal: finalSubtotal,
+        totalQty: totalQty
+      };
+    }
+
+    function renderBrandBlocks() {
+      const container = document.getElementById('brand-blocks-container');
+      if (brandBlocksState.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 bg-slate-50 rounded-lg border border-dashed border-slate-300 text-xs text-slate-500">ブランド枠がありません。「+ ブランド枠を追加」から追加してください。</div>`;
+        return;
+      }
+
+      container.innerHTML = brandBlocksState.map((block, bIdx) => {
+        const stats = calculateBrandStats(block);
+        const rowsHtml = block.items.map((item, iIdx) => `
+          <div class="grid grid-cols-12 gap-2 items-center">
+            <div class="col-span-6 sm:col-span-7">
+              <input type="text" list="product-master-list" value="${escapeHtml(item.name)}"
+                onchange="handleProductFieldChange(${bIdx}, ${iIdx}, 'name', this.value)"
+                oninput="handleProductFieldChange(${bIdx}, ${iIdx}, 'name', this.value)"
+                placeholder="商品名を入力または選択"
+                class="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md focus:ring-1 focus:ring-brand-500 outline-hidden">
+            </div>
+            <div class="col-span-3 sm:col-span-2 relative">
+              <span class="absolute left-2 top-1.5 text-[11px] text-slate-400">¥</span>
+              <input type="number" value="${item.price}"
+                oninput="handleProductFieldChange(${bIdx}, ${iIdx}, 'price', this.value)"
+                placeholder="単価"
+                class="w-full pl-5 pr-1.5 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md focus:ring-1 focus:ring-brand-500 outline-hidden text-right">
+            </div>
+            <div class="col-span-2 sm:col-span-2 flex items-center gap-1">
+              <span class="text-xs text-slate-400">×</span>
+              <input type="number" min="0" value="${item.qty}"
+                oninput="handleProductFieldChange(${bIdx}, ${iIdx}, 'qty', this.value)"
+                class="w-full px-2 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md focus:ring-1 focus:ring-brand-500 outline-hidden text-center font-semibold">
+            </div>
+            <div class="col-span-1 flex justify-end">
+              <button type="button" onclick="removeProductRow(${bIdx}, ${iIdx})" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-md transition-colors" title="行を削除">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        return `
+          <div class="bg-slate-50/80 rounded-xl p-4 border border-slate-200 space-y-3">
+            <!-- ブランドヘッダー -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-1">
+                <span class="px-2 py-0.5 text-[11px] font-bold bg-brand-700 text-white rounded">グループ ${bIdx + 1}</span>
+                <input type="text" value="${escapeHtml(block.name)}"
+                  oninput="handleBrandMetaChange(${bIdx}, 'name', this.value)"
+                  placeholder="ブランド名（例: Pyt, THE FUTURE）"
+                  class="px-2.5 py-1 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-md focus:ring-1 focus:ring-brand-500 outline-hidden max-w-[200px]">
+              </div>
+              <button type="button" onclick="removeBrandBlock(${bIdx})" class="text-xs text-slate-400 hover:text-rose-600 flex items-center gap-1 px-2 py-1 rounded transition-colors">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>枠削除</span>
+              </button>
+            </div>
+
+            <!-- 商品行リスト -->
+            <div class="space-y-2">
+              <div class="grid grid-cols-12 gap-2 text-[11px] font-semibold text-slate-500 px-1">
+                <div class="col-span-6 sm:col-span-7">商品名</div>
+                <div class="col-span-3 sm:col-span-2 text-right">単価(任意)</div>
+                <div class="col-span-2 sm:col-span-2 text-center">数量</div>
+                <div class="col-span-1"></div>
+              </div>
+              ${rowsHtml}
+            </div>
+
+            <!-- 行追加＆小計バー -->
+            <div class="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+              <button type="button" onclick="addProductRow(${bIdx})" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-brand-700 bg-white hover:bg-brand-50 border border-slate-300 rounded-md transition-colors">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                商品を追加
+              </button>
+
+              <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
+                <span class="text-xs text-slate-500">点数: <strong class="text-slate-800">${stats.totalQty}点</strong></span>
+                <span class="text-slate-300">|</span>
+                <label class="text-xs font-semibold text-slate-700">小計(円):</label>
+                <input type="number" value="${stats.finalSubtotal}"
+                  oninput="handleBrandMetaChange(${bIdx}, 'subtotalOverride', this.value)"
+                  class="w-24 px-2 py-0.5 text-xs font-bold text-right text-brand-800 border border-slate-300 rounded focus:ring-1 focus:ring-brand-500 outline-hidden">
+                ${block.useCustomSubtotal ? `
+                  <button type="button" onclick="handleBrandMetaChange(${bIdx}, 'resetSubtotalAuto', true)" class="text-[10px] text-brand-600 underline hover:text-brand-800" title="単価×数量の自動計算に戻す">自動に戻す</button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- ブランド別注釈 -->
+            <div>
+              <input type="text" value="${escapeHtml(block.note || '')}"
+                oninput="handleBrandMetaChange(${bIdx}, 'note', this.value)"
+                placeholder="注釈（任意 例: *THE FUTUREはPOSから紹介から購入に繋がったもののみに抜粋しております。）"
+                class="w-full px-2.5 py-1.5 text-xs bg-white text-slate-600 border border-slate-200 rounded-md focus:ring-1 focus:ring-brand-500 outline-hidden">
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function toggleAutoCalcMode() {
+      const isAuto = document.getElementById('toggle-auto-calc').checked;
+      const salesInput = document.getElementById('input-sales');
+      const unitsInput = document.getElementById('input-units');
+      if (isAuto) {
+        salesInput.classList.add('bg-slate-50');
+        unitsInput.classList.add('bg-slate-50');
+      } else {
+        salesInput.classList.remove('bg-slate-50');
+        unitsInput.classList.remove('bg-slate-50');
+      }
+      updatePreview();
+    }
+
+    // =========================================================================
+    // 6. リアルタイムテキスト生成エンジン（指定フォーマット完全準拠）
+    // =========================================================================
+    function updatePreview() {
+      // 1. 商品内訳からの自動集計
+      let totalAutoSales = 0;
+      let totalAutoUnits = 0;
+
+      brandBlocksState.forEach(block => {
+        const stats = calculateBrandStats(block);
+        totalAutoSales += stats.finalSubtotal;
+        totalAutoUnits += stats.totalQty;
+      });
+
+      const isAutoCalc = document.getElementById('toggle-auto-calc').checked;
+      const salesEl = document.getElementById('input-sales');
+      const unitsEl = document.getElementById('input-units');
+
+      if (isAutoCalc) {
+        salesEl.value = totalAutoSales;
+        unitsEl.value = totalAutoUnits;
+      }
+
+      const targetVal = Number(document.getElementById('input-target').value) || 0;
+      const salesVal = Number(salesEl.value) || 0;
+      const unitsVal = Number(unitsEl.value) || 0;
+
+      // 達成率・平均単価表示更新
+      const rateEl = document.getElementById('achievement-rate-label');
+      if (targetVal > 0) {
+        const rate = ((salesVal / targetVal) * 100).toFixed(1);
+        rateEl.textContent = `達成率: ${rate}%`;
+        rateEl.className = `text-[11px] font-semibold mt-1.5 ${salesVal >= targetVal ? 'text-emerald-600' : 'text-amber-600'}`;
+      } else {
+        rateEl.textContent = '達成率: --%';
+        rateEl.className = 'text-[11px] font-medium text-slate-500 mt-1.5';
+      }
+
+      const avgEl = document.getElementById('avg-unit-price-label');
+      if (unitsVal > 0) {
+        const avg = Math.round(salesVal / unitsVal);
+        avgEl.textContent = `1点あたり平均単価: ¥${avg.toLocaleString()}`;
+      } else {
+        avgEl.textContent = '1点あたり平均単価: --円';
+      }
+
+      // 2. 各フィールド値取得
+      const dateFormatted = formatJapaneseDateWithDay(document.getElementById('input-date').value);
+      const storeVal = document.getElementById('input-store').value.trim();
+      const clientVal = document.getElementById('input-client').value.trim();
+      const routeVal = document.getElementById('input-route').value.trim();
+      const fareVal = document.getElementById('input-fare').value.trim();
+      const customersVal = document.getElementById('input-customers').value.trim();
+      const neighborsVal = document.getElementById('input-neighbors').value.trim();
+      const reflectionVal = document.getElementById('input-reflection').value.trim();
+      const postscriptVal = document.getElementById('input-postscript').value.trim();
+
+      // 3. 販売商品内訳テキストの組み立て
+      const brandBlocksText = brandBlocksState.map(block => {
+        const validItems = block.items.filter(it => it.name && it.name.trim() !== '' && (Number(it.qty) || 0) > 0);
+        if (validItems.length === 0 && !block.note) return '';
+
+        const mult = block.multiplierChar || '×';
+        const lines = validItems.map(it => `・${it.name.trim()}${mult}${it.qty}`);
+        const stats = calculateBrandStats(block);
+
+        // 小計のカンマフォーマット制御（デモデータ準拠）
+        const formattedSubtotal = block.subtotalFormatComma === false
+          ? `${stats.finalSubtotal}円`
+          : `${stats.finalSubtotal.toLocaleString()}円`;
+
+        lines.push(`(小計: ${formattedSubtotal})`);
+
+        if (block.note && block.note.trim() !== '') {
+          lines.push(block.note.trim());
+        }
+        return lines.join('\n');
+      }).filter(Boolean).join('\n\n');
+
+      // 4. 全体フォーマットの組み立て（指示された改行・スペース構造に厳密準拠）
+      let reportLines = [];
+      reportLines.push('【業務報告】');
+      reportLines.push('');
+      reportLines.push('■開催日');
+      reportLines.push(dateFormatted);
+      reportLines.push('');
+      reportLines.push('■店舗 ');
+      reportLines.push(storeVal);
+      if (clientVal) {
+        reportLines.push(` (${clientVal})`);
+      }
+      reportLines.push('');
+      reportLines.push('■交通費 ');
+      reportLines.push(routeVal);
+      reportLines.push(`往復：¥${fareVal}`);
+      reportLines.push('');
+      reportLines.push('■目標');
+      reportLines.push(`${targetVal.toLocaleString()}円`);
+      reportLines.push('');
+      reportLines.push('■売上');
+      reportLines.push(`売上：${salesVal.toLocaleString()}円`);
+      reportLines.push(`販売点数：${unitsVal}点`);
+      reportLines.push('');
+      reportLines.push('■応対人数');
+      reportLines.push(customersVal);
+      reportLines.push('');
+      reportLines.push('■近隣入店');
+      reportLines.push(neighborsVal);
+      reportLines.push('');
+      reportLines.push('■販売商品内訳');
+      if (brandBlocksText) {
+        reportLines.push(brandBlocksText);
+      }
+      reportLines.push('');
+      reportLines.push('■所感');
+      reportLines.push(reflectionVal);
+
+      if (postscriptVal) {
+        reportLines.push('');
+        reportLines.push('【追記】');
+        reportLines.push(postscriptVal);
+      }
+
+      const finalOutput = reportLines.join('\n');
+      const previewEl = document.getElementById('output-preview');
+      previewEl.value = finalOutput;
+
+      document.getElementById('char-count-badge').textContent = `${finalOutput.length}文字`;
+    }
+
+    // =========================================================================
+    // 7. ワンクリックコピー（iframe制限対応 execCommand フォールバック付き）
+    // =========================================================================
+    function copyReportText() {
+      const previewEl = document.getElementById('output-preview');
+      previewEl.select();
+      previewEl.setSelectionRange(0, 99999);
+
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (err) {
+        copied = false;
+      }
+
+      if (copied) {
+        showToast('業務報告テキストをクリップボードにコピーしました！', 'success');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(previewEl.value).then(() => {
+          showToast('業務報告テキストをクリップボードにコピーしました！', 'success');
+        }).catch(() => {
+          showToast('コピーに失敗しました。テキストを手動で選択してコピーしてください。', 'error');
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7.5 POS売上詳細画像のインポート＆Gemini API自動解析
+    // =========================================================================
+    function initPasteImageListener() {
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              processPosImageFile(file);
+              break;
+            }
+          }
+        }
+      });
+    }
+
+    function handleImageDragOver(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('pos-image-dropzone').classList.add('border-brand-600', 'bg-brand-100/50');
+    }
+
+    function handleImageDragLeave(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('pos-image-dropzone').classList.remove('border-brand-600', 'bg-brand-100/50');
+    }
+
+    function handleImageDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('pos-image-dropzone').classList.remove('border-brand-600', 'bg-brand-100/50');
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        processPosImageFile(file);
+      } else {
+        showToast('画像ファイル（PNG, JPG等）をドロップしてください', 'error');
+      }
+    }
+
+    function handleImageFileSelect(e) {
+      const file = e.target.files?.[0];
+      if (file) {
+        processPosImageFile(file);
+      }
+      e.target.value = '';
+    }
+
+    async function processPosImageFile(file) {
+      const idleEl = document.getElementById('pos-upload-idle');
+      const loadingEl = document.getElementById('pos-upload-loading');
+      const resultBarEl = document.getElementById('pos-upload-result-bar');
+
+      idleEl.classList.add('hidden');
+      loadingEl.classList.remove('hidden');
+      loadingEl.classList.add('flex');
+
+      try {
+        const base64Full = await fileToBase64(file);
+        const mimeType = file.type || 'image/png';
+        const base64Data = base64Full.split(',')[1];
+
+        document.getElementById('pos-preview-thumb').src = base64Full;
+        document.getElementById('pos-file-name').textContent = file.name || 'clipboard_image.png';
+
+        const extracted = await analyzePosImageWithGemini(base64Data, mimeType);
+        applyExtractedPosData(extracted);
+
+        resultBarEl.classList.remove('hidden');
+        showToast('画像から販売商品内訳と売上を自動抽出しました！', 'success');
+      } catch (err) {
+        console.error('POS Image OCR Error:', err);
+        showToast('画像の解析に失敗しました。画像の鮮明さを確認して再試行してください。', 'error');
+      } finally {
+        loadingEl.classList.add('hidden');
+        loadingEl.classList.remove('flex');
+        idleEl.classList.remove('hidden');
+        lucide.createIcons();
+      }
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function analyzePosImageWithGemini(base64ImageData, mimeType) {
+      const prompt = `あなたは日本の化粧品店頭推奨販売（ロフト等のPOS売上実績画面・売上伝票・商品別売上表）のデータを正確に読み取るアシスタントです。
+添付された売上詳細画像から、販売された商品名・数量・単価・小計をすべて読み取り、ブランド別（例: "Pyt", "THE FUTURE", その他）に整理してJSONで出力してください。
+
+【出力ルール】
+1. 商品名は画像に記載されている型番・色番号（例: 01, 08, 03, スポンジ付 など）を省略せず正確に抽出してください。
+2. "Pyt" 関連商品は "Pyt" グループに、"THE FUTURE"（ザフューチャー）関連商品は "THE FUTURE" グループに分けてください。それ以外のブランドがあればそのブランド名でグループ化してください。
+3. 各ブランドの小計金額（subtotal）と、全体の売上合計（totalSales）・販売点数合計（totalUnits）も画像に記載があれば抽出し、記載がなければ計算してください。`;
+
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: mimeType,
+                  data: base64ImageData
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              brands: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    brandName: { type: 'STRING' },
+                    subtotal: { type: 'NUMBER' },
+                    items: {
+                      type: 'ARRAY',
+                      items: {
+                        type: 'OBJECT',
+                        properties: {
+                          name: { type: 'STRING' },
+                          unitPrice: { type: 'NUMBER' },
+                          quantity: { type: 'NUMBER' }
+                        },
+                        required: ['name', 'quantity']
+                      }
+                    }
+                  },
+                  required: ['brandName', 'items']
+                }
+              },
+              totalSales: { type: 'NUMBER' },
+              totalUnits: { type: 'NUMBER' }
+            },
+            required: ['brands']
+          }
+        }
+      };
+
+      const apiKey = '';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+
+      // 指数バックオフ付きリトライ
+      let lastError = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const result = await response.json();
+          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Empty response from Gemini');
+          return JSON.parse(text);
+        } catch (err) {
+          lastError = err;
+          if (attempt < 3) {
+            await new Promise(res => setTimeout(res, Math.pow(2, attempt) * 1000));
+          }
+        }
+      }
+      throw lastError;
+    }
+
+    function applyExtractedPosData(extracted) {
+      if (!extracted || !Array.isArray(extracted.brands) || extracted.brands.length === 0) {
+        showToast('画像から商品データが見つかりませんでした', 'error');
+        return;
+      }
+
+      brandBlocksState = extracted.brands.map((b, idx) => {
+        const bName = b.brandName || `ブランド${idx + 1}`;
+        const isTheFuture = bName.toUpperCase().includes('FUTURE');
+        const mappedItems = (b.items || []).map(it => {
+          // 単価が0または未取得の場合はマスタから参考単価を補完
+          let price = Number(it.unitPrice) || 0;
+          if (!price) {
+            const matched = userOptionsState.products.find(m => m.name === it.name || it.name.includes(m.name));
+            if (matched) price = matched.price;
+          }
+          return {
+            name: it.name || '',
+            price: price || '',
+            qty: Number(it.quantity) || 1
+          };
+        });
+
+        const hasExplicitSubtotal = typeof b.subtotal === 'number' && b.subtotal > 0;
+
+        return {
+          id: 'brand-ocr-' + Date.now() + '-' + idx,
+          name: bName,
+          items: mappedItems.length > 0 ? mappedItems : [{ name: '', price: '', qty: 1 }],
+          subtotalOverride: hasExplicitSubtotal ? b.subtotal : 0,
+          useCustomSubtotal: hasExplicitSubtotal,
+          multiplierChar: isTheFuture ? 'x' : '×',
+          subtotalFormatComma: !isTheFuture,
+          note: isTheFuture ? '*THE FUTUREはPOSから紹介から購入に繋がったもののみに抜粋しております。' : ''
+        };
+      });
+
+      renderBrandBlocks();
+      updatePreview();
+    }
+
+    // =========================================================================
+    // 7.6 接客・販売メモDB＆所感文自動生成エンジン（選択肢の永続記録対応）
+    // =========================================================================
+    function initInteractionLogSelectorUI() {
+      // カテゴリタグ描画（カスタム追加分には削除「×」ボタンを表示）
+      const catContainer = document.getElementById('log-category-tags');
+      catContainer.innerHTML = userOptionsState.categories.map(cat => {
+        const isCustom = userOptionsState.customCategories.includes(cat);
+        return `
+          <span class="inline-flex items-center">
+            <button type="button" onclick="toggleLogCategory('${escapeHtml(cat)}')" data-cat="${escapeHtml(cat)}"
+              class="log-cat-tag px-2.5 py-1 text-xs font-medium ${isCustom ? 'rounded-l-md border-r-0' : 'rounded-md'} border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer">
+              ${escapeHtml(cat)}
+            </button>
+            ${isCustom ? `<button type="button" onclick="removeCustomOption('cat', '${escapeHtml(cat)}')" class="px-1.5 py-1 text-xs bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 border border-slate-300 rounded-r-md cursor-pointer" title="このカスタム項目を削除">×</button>` : ''}
+          </span>
+        `;
+      }).join('');
+
+      // 購入理由タグ描画
+      const purchaseContainer = document.getElementById('log-purchase-reason-tags');
+      purchaseContainer.innerHTML = userOptionsState.purchaseReasons.map(reason => {
+        const isCustom = userOptionsState.customPurchaseReasons.includes(reason);
+        return `
+          <span class="inline-flex items-center">
+            <button type="button" onclick="toggleLogReason('${escapeHtml(reason)}')" data-reason="${escapeHtml(reason)}"
+              class="log-reason-tag px-2.5 py-1 text-xs font-medium ${isCustom ? 'rounded-l-md border-r-0' : 'rounded-md'} border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50 transition-colors cursor-pointer">
+              ${escapeHtml(reason)}
+            </button>
+            ${isCustom ? `<button type="button" onclick="removeCustomOption('purchase', '${escapeHtml(reason)}')" class="px-1.5 py-1 text-xs bg-emerald-50/60 hover:bg-rose-100 text-emerald-600 hover:text-rose-600 border border-emerald-200 rounded-r-md cursor-pointer" title="このカスタム項目を削除">×</button>` : ''}
+          </span>
+        `;
+      }).join('');
+
+      // 非購入理由タグ描画
+      const nonPurchaseContainer = document.getElementById('log-nonpurchase-reason-tags');
+      nonPurchaseContainer.innerHTML = userOptionsState.nonPurchaseReasons.map(reason => {
+        const isCustom = userOptionsState.customNonPurchaseReasons.includes(reason);
+        return `
+          <span class="inline-flex items-center">
+            <button type="button" onclick="toggleLogReason('${escapeHtml(reason)}')" data-reason="${escapeHtml(reason)}"
+              class="log-reason-tag px-2.5 py-1 text-xs font-medium ${isCustom ? 'rounded-l-md border-r-0' : 'rounded-md'} border border-rose-200 bg-white text-rose-800 hover:bg-rose-50 transition-colors cursor-pointer">
+              ${escapeHtml(reason)}
+            </button>
+            ${isCustom ? `<button type="button" onclick="removeCustomOption('nonpurchase', '${escapeHtml(reason)}')" class="px-1.5 py-1 text-xs bg-rose-50/60 hover:bg-rose-200 text-rose-600 border border-rose-200 rounded-r-md cursor-pointer" title="このカスタム項目を削除">×</button>` : ''}
+          </span>
+        `;
+      }).join('');
+
+      refreshLogTagStyles();
+    }
+
+    function toggleInlineTagAdder(type) {
+      const box = document.getElementById(`adder-box-${type}`);
+      const input = document.getElementById(`new-tag-input-${type}`);
+      if (!box) return;
+      if (box.classList.contains('hidden')) {
+        box.classList.remove('hidden');
+        input.value = '';
+        input.focus();
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    function addCustomOption(type) {
+      const input = document.getElementById(`new-tag-input-${type}`);
+      const val = (input.value || '').trim();
+      if (!val) return;
+
+      if (type === 'cat') {
+        if (!userOptionsState.categories.includes(val)) {
+          userOptionsState.categories.push(val);
+          userOptionsState.customCategories.push(val);
+        }
+        selectedLogCategories.add(val);
+      } else if (type === 'purchase') {
+        if (!userOptionsState.purchaseReasons.includes(val)) {
+          userOptionsState.purchaseReasons.push(val);
+          userOptionsState.customPurchaseReasons.push(val);
+        }
+        selectedLogReasons.add(val);
+      } else if (type === 'nonpurchase') {
+        if (!userOptionsState.nonPurchaseReasons.includes(val)) {
+          userOptionsState.nonPurchaseReasons.push(val);
+          userOptionsState.customNonPurchaseReasons.push(val);
+        }
+        selectedLogReasons.add(val);
+      }
+
+      saveUserOptionsToStorage();
+      initInteractionLogSelectorUI();
+      toggleInlineTagAdder(type);
+      showToast(`「${val}」を記憶しました（次回以降も表示されます）`, 'success');
+    }
+
+    function removeCustomOption(type, val) {
+      if (type === 'cat') {
+        userOptionsState.categories = userOptionsState.categories.filter(item => item !== val);
+        userOptionsState.customCategories = userOptionsState.customCategories.filter(item => item !== val);
+        selectedLogCategories.delete(val);
+      } else if (type === 'purchase') {
+        userOptionsState.purchaseReasons = userOptionsState.purchaseReasons.filter(item => item !== val);
+        userOptionsState.customPurchaseReasons = userOptionsState.customPurchaseReasons.filter(item => item !== val);
+        selectedLogReasons.delete(val);
+      } else if (type === 'nonpurchase') {
+        userOptionsState.nonPurchaseReasons = userOptionsState.nonPurchaseReasons.filter(item => item !== val);
+        userOptionsState.customNonPurchaseReasons = userOptionsState.customNonPurchaseReasons.filter(item => item !== val);
+        selectedLogReasons.delete(val);
+      }
+      saveUserOptionsToStorage();
+      initInteractionLogSelectorUI();
+      showToast(`「${val}」を選択肢から削除しました`, 'info');
+    }
+
+    function selectLogOutcome(outcome) {
+      activeLogOutcome = outcome;
+      selectedLogReasons.clear();
+
+      // ボタン見た目更新
+      document.querySelectorAll('.outcome-btn').forEach(btn => {
+        btn.className = 'outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+      });
+      const activeBtn = document.getElementById(`outcome-btn-${outcome}`);
+      if (activeBtn) {
+        if (outcome === '購入') {
+          activeBtn.className = 'outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-emerald-600 text-white border-emerald-600 shadow-2xs';
+        } else if (outcome === 'クロスセル') {
+          activeBtn.className = 'outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-indigo-600 text-white border-indigo-600 shadow-2xs';
+        } else {
+          activeBtn.className = 'outcome-btn py-2 px-3 text-xs font-bold rounded-lg border transition-all bg-rose-600 text-white border-rose-600 shadow-2xs';
+        }
+      }
+
+      // 理由タグ群の切替
+      const purchaseWrap = document.getElementById('log-purchase-reasons-wrapper');
+      const nonPurchaseWrap = document.getElementById('log-nonpurchase-reasons-wrapper');
+      if (outcome === '非購入') {
+        purchaseWrap.classList.add('hidden');
+        nonPurchaseWrap.classList.remove('hidden');
+      } else {
+        purchaseWrap.classList.remove('hidden');
+        nonPurchaseWrap.classList.add('hidden');
+      }
+
+      refreshLogTagStyles();
+    }
+
+    function toggleLogCategory(cat) {
+      if (selectedLogCategories.has(cat)) {
+        selectedLogCategories.delete(cat);
+      } else {
+        selectedLogCategories.add(cat);
+      }
+      refreshLogTagStyles();
+    }
+
+    function toggleLogReason(reason) {
+      if (selectedLogReasons.has(reason)) {
+        selectedLogReasons.delete(reason);
+      } else {
+        selectedLogReasons.add(reason);
+      }
+      refreshLogTagStyles();
+    }
+
+    function refreshLogTagStyles() {
+      document.querySelectorAll('.log-cat-tag').forEach(el => {
+        const cat = el.getAttribute('data-cat');
+        const isCustom = userOptionsState.customCategories.includes(cat);
+        const radiusClass = isCustom ? 'rounded-l-md border-r-0' : 'rounded-md';
+        if (selectedLogCategories.has(cat)) {
+          el.className = `log-cat-tag px-2.5 py-1 text-xs font-bold ${radiusClass} border border-brand-700 bg-brand-700 text-white transition-colors cursor-pointer`;
+        } else {
+          el.className = `log-cat-tag px-2.5 py-1 text-xs font-medium ${radiusClass} border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer`;
+        }
+      });
+
+      document.querySelectorAll('.log-reason-tag').forEach(el => {
+        const reason = el.getAttribute('data-reason');
+        const isNonPurchase = activeLogOutcome === '非購入';
+        const isCustom = isNonPurchase
+          ? userOptionsState.customNonPurchaseReasons.includes(reason)
+          : userOptionsState.customPurchaseReasons.includes(reason);
+        const radiusClass = isCustom ? 'rounded-l-md border-r-0' : 'rounded-md';
+        if (selectedLogReasons.has(reason)) {
+          el.className = isNonPurchase
+            ? `log-reason-tag px-2.5 py-1 text-xs font-bold ${radiusClass} border border-rose-600 bg-rose-600 text-white transition-colors cursor-pointer`
+            : `log-reason-tag px-2.5 py-1 text-xs font-bold ${radiusClass} border border-emerald-600 bg-emerald-600 text-white transition-colors cursor-pointer`;
+        } else {
+          el.className = isNonPurchase
+            ? `log-reason-tag px-2.5 py-1 text-xs font-medium ${radiusClass} border border-rose-200 bg-white text-rose-800 hover:bg-rose-50 transition-colors cursor-pointer`
+            : `log-reason-tag px-2.5 py-1 text-xs font-medium ${radiusClass} border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50 transition-colors cursor-pointer`;
+        }
+      });
+    }
+
+    function addInteractionLog() {
+      const memoText = document.getElementById('log-memo-input').value.trim();
+      if (selectedLogCategories.size === 0 && selectedLogReasons.size === 0 && !memoText) {
+        showToast('カテゴリ・理由タグ・一言メモのいずれかを入力してください', 'error');
+        return;
+      }
+
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const newEntry = {
+        id: 'log-' + Date.now(),
+        time: timeStr,
+        outcome: activeLogOutcome,
+        categories: Array.from(selectedLogCategories),
+        reasons: Array.from(selectedLogReasons),
+        memo: memoText
+      };
+
+      currentInteractionLogs.unshift(newEntry);
+
+      // 入力リセット
+      selectedLogCategories.clear();
+      selectedLogReasons.clear();
+      document.getElementById('log-memo-input').value = '';
+      refreshLogTagStyles();
+      renderInteractionLogsList();
+
+      // 既存編集中なら自動保存も反映
+      if (currentEditingId) {
+        const idx = reportsDB.findIndex(r => r.id === currentEditingId);
+        if (idx >= 0) {
+          reportsDB[idx].interactionLogs = JSON.parse(JSON.stringify(currentInteractionLogs));
+          saveDatabaseToStorage();
+        }
+      }
+
+      showToast('接客メモをデータベースに追加しました', 'success');
+    }
+
+    function removeInteractionLog(logId) {
+      currentInteractionLogs = currentInteractionLogs.filter(l => l.id !== logId);
+      renderInteractionLogsList();
+      if (currentEditingId) {
+        const idx = reportsDB.findIndex(r => r.id === currentEditingId);
+        if (idx >= 0) {
+          reportsDB[idx].interactionLogs = JSON.parse(JSON.stringify(currentInteractionLogs));
+          saveDatabaseToStorage();
+        }
+      }
+    }
+
+    function clearCurrentInteractionLogs() {
+      if (currentInteractionLogs.length === 0) return;
+      currentInteractionLogs = [];
+      renderInteractionLogsList();
+      showToast('表示中の接客ログをクリアしました', 'info');
+    }
+
+    function renderInteractionLogsList() {
+      const container = document.getElementById('interaction-logs-list');
+      const badge = document.getElementById('interaction-log-count-badge');
+      badge.textContent = `記録: ${currentInteractionLogs.length}件`;
+
+      if (currentInteractionLogs.length === 0) {
+        container.innerHTML = `<div class="text-center py-4 bg-slate-50 rounded-lg border border-dashed border-slate-200 text-xs text-slate-400">まだ接客メモが記録されていません。上のタグを選んで「メモをDBに追加」を押してください。</div>`;
+        return;
+      }
+
+      container.innerHTML = currentInteractionLogs.map(log => {
+        const badgeStyle = log.outcome === '購入'
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+          : log.outcome === 'クロスセル'
+            ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+            : 'bg-rose-100 text-rose-800 border-rose-200';
+
+        const catBadges = (log.categories || []).map(c =>
+          `<span class="px-1.5 py-0.5 text-[10px] font-semibold bg-slate-200/80 text-slate-700 rounded">${escapeHtml(c)}</span>`
+        ).join('');
+
+        const reasonBadges = (log.reasons || []).map(r =>
+          `<span class="px-1.5 py-0.5 text-[10px] font-medium bg-white text-slate-600 border border-slate-200 rounded">${escapeHtml(r)}</span>`
+        ).join('');
+
+        return `
+          <div class="p-3 bg-white rounded-lg border border-slate-200 flex items-start justify-between gap-2 shadow-2xs">
+            <div class="space-y-1 flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-mono text-slate-400">${escapeHtml(log.time || '')}</span>
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded border ${badgeStyle}">${escapeHtml(log.outcome)}</span>
+                ${catBadges}
+              </div>
+              ${reasonBadges ? `<div class="flex flex-wrap gap-1 pt-0.5">${reasonBadges}</div>` : ''}
+              ${log.memo ? `<p class="text-xs text-slate-700 leading-relaxed pt-0.5">${escapeHtml(log.memo)}</p>` : ''}
+            </div>
+            <button type="button" onclick="removeInteractionLog('${log.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors shrink-0" title="削除">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // 接客メモDB＋売上実績から「■所感」文章を自動生成
+    async function generateReflectionFromLogs() {
+      const btn = document.getElementById('btn-generate-reflection');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="animate-spin h-3.5 w-3.5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span>所感文を生成中...</span>`;
+
+      const targetVal = Number(document.getElementById('input-target').value) || 0;
+      const salesVal = Number(document.getElementById('input-sales').value) || 0;
+      const unitsVal = Number(document.getElementById('input-units').value) || 0;
+      const storeVal = document.getElementById('input-store').value.trim() || '店舗';
+
+      // ローカルルールベースのフォールバック生成関数
+      const buildRuleBasedReflection = () => {
+        let paragraphs = [];
+
+        // 1段落目：目標対比着地
+        if (targetVal > 0) {
+          const targetMan = (targetVal / 10000).toFixed(targetVal % 10000 === 0 ? 0 : 1);
+          const salesMan = (salesVal / 10000).toFixed(1);
+          const statusText = salesVal >= targetVal ? '目標達成となりました。' : '目標未達となりました。';
+          paragraphs.push(`目標売上${targetMan}万円に対し、約${salesMan}万円（販売点数${unitsVal}点）での着地となり、${statusText}`);
+        }
+
+        const purchaseLogs = currentInteractionLogs.filter(l => l.outcome === '購入' || l.outcome === 'クロスセル');
+        const nonPurchaseLogs = currentInteractionLogs.filter(l => l.outcome === '非購入');
+
+        // 2段落目以降：購入・クロスセル実績
+        if (purchaseLogs.length > 0) {
+          purchaseLogs.forEach(log => {
+            const cats = log.categories.length > 0 ? log.categories.join('・') : '商品';
+            const reasons = log.reasons.length > 0 ? log.reasons.join('、') : '';
+            if (log.memo) {
+              paragraphs.push(`販売実績として、${cats}を中心に接客を行い、${log.memo}。`);
+            } else {
+              paragraphs.push(`${cats}をお探しのお客さまに対し、${reasons}を通じてご提案し、購入に繋げることができました。`);
+            }
+          });
+        }
+
+        // 非購入・課題と次回アクション
+        if (nonPurchaseLogs.length > 0) {
+          const reasonsAll = [...new Set(nonPurchaseLogs.flatMap(l => l.reasons))];
+          const memosAll = nonPurchaseLogs.map(l => l.memo).filter(Boolean).join('。');
+          paragraphs.push(`一方で、${reasonsAll.join('や') || '検討後の離脱'}により購入に至らないケースもありました。${memosAll ? memosAll + '。' : ''}`);
+          paragraphs.push(`今後は、離脱要因となった点へのアプローチ方法を工夫するとともにより効率的に購入へ繋げられる接客を目指してまいります。`);
+        } else {
+          paragraphs.push(`今後も客層やお悩みに合わせた的確なご提案を徹底し、さらなるクロスセルと売上拡大を目指してまいります。`);
+        }
+
+        return paragraphs.join('\n\n');
+      };
+
+      try {
+        if (currentInteractionLogs.length === 0 && targetVal === 0 && salesVal === 0) {
+          showToast('先に接客メモを登録するか売上金額を入力してください', 'error');
+          return;
+        }
+
+        const logsText = currentInteractionLogs.map((l, idx) =>
+          `${idx + 1}. [${l.outcome}] カテゴリ: ${l.categories.join(', ') || 'なし'} / 理由: ${l.reasons.join(', ') || 'なし'} / メモ: ${l.memo || 'なし'}`
+        ).join('\n');
+
+        const prompt = `あなたは化粧品の店頭推奨販売スタッフ（Pyt / THE FUTURE担当）です。
+本日の実績データと現場で記録した「接客メモDB」をもとに、上司・クライアント提出用の業務報告「■所感」の文章を作成してください。
+
+【本日の数値実績】
+・店舗: ${storeVal}
+・目標売上: ${targetVal.toLocaleString()}円
+・実績売上: ${salesVal.toLocaleString()}円（販売点数: ${unitsVal}点）
+
+【接客メモDBの記録一覧】
+${logsText || '（記録なし）'}
+
+【文体・構成の指定】
+以下の構成・トーン（「〜となりました。」「〜することができました。」「一方で、〜ケースもありました。」「今後は、〜目指してまいります。」といった丁寧で前向きな報告調）で、段落ごとに空行を1行入れて出力してください。見出し（「■所感」など）は含めず本文のみ出力してください。
+
+1. 目標売上に対する着地結果（達成／未達）の簡潔な報告
+2. 購入・クロスセルにつながった具体的な接客事例（海外客、お連れ様、お悩み解決などメモの内容を自然に統合）
+3. 購入に至らなかったケース（離脱理由）の振り返り
+4. 次回入店に向けた具体的な改善アクション・意気込み`;
+
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }]
+        };
+        const apiKey = '';
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) throw new Error('API Error');
+        const result = await response.json();
+        const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
+        if (generatedText) {
+          document.getElementById('input-reflection').value = generatedText;
+        } else {
+          document.getElementById('input-reflection').value = buildRuleBasedReflection();
+        }
+        updatePreview();
+        showToast('接客メモDBから「■所感」を自動生成しました！', 'success');
+      } catch (e) {
+        // オフラインやAPI制限時はローカルテンプレート合成で確実に生成
+        document.getElementById('input-reflection').value = buildRuleBasedReflection();
+        updatePreview();
+        showToast('接客メモDBから「■所感」を生成しました！', 'success');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons();
+      }
+    }
+
+    // =========================================================================
+    // 8. データベース操作（保存・読込・複製・削除・CSV出力）
+    // =========================================================================
+    function collectCurrentFormData() {
+      return {
+        id: currentEditingId || ('rep-' + Date.now()),
+        date: document.getElementById('input-date').value,
+        store: document.getElementById('input-store').value.trim(),
+        client: document.getElementById('input-client').value.trim(),
+        route: document.getElementById('input-route').value.trim(),
+        fare: document.getElementById('input-fare').value.trim(),
+        target: Number(document.getElementById('input-target').value) || 0,
+        sales: Number(document.getElementById('input-sales').value) || 0,
+        units: Number(document.getElementById('input-units').value) || 0,
+        autoCalc: document.getElementById('toggle-auto-calc').checked,
+        customers: document.getElementById('input-customers').value.trim(),
+        neighbors: document.getElementById('input-neighbors').value.trim(),
+        brands: JSON.parse(JSON.stringify(brandBlocksState)),
+        interactionLogs: JSON.parse(JSON.stringify(currentInteractionLogs)),
+        reflection: document.getElementById('input-reflection').value,
+        postscript: document.getElementById('input-postscript').value,
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    function saveReportToDB() {
+      const data = collectCurrentFormData();
+      if (!data.date || !data.store) {
+        showToast('「開催日」と「店舗名」は必須項目です。', 'error');
+        return;
+      }
+
+      // 入力された店舗・近隣ブランド・新規商品をマスタへ自動学習・永続化
+      learnMasterOptionsFromReport(data);
+
+      const existingIndex = reportsDB.findIndex(r => r.id === data.id);
+      if (existingIndex >= 0) {
+        reportsDB[existingIndex] = data;
+        showToast('日報データを上書き更新しました。', 'success');
+      } else {
+        reportsDB.unshift(data);
+        currentEditingId = data.id;
+        updateEditingStatusUI();
+        showToast('新しい日報をデータベースに保存しました！', 'success');
+      }
+
+      // 日付降順でソート
+      reportsDB.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      saveDatabaseToStorage();
+      renderStorePresets();
+      renderNeighborPresets();
+      renderRoutePresets();
+      initProductDatalist();
+    }
+
+    function learnMasterOptionsFromReport(data) {
+      let updated = false;
+
+      // 1. 店舗の自動学習
+      if (data.store && !userOptionsState.stores.some(s => s.store === data.store)) {
+        userOptionsState.stores.push({ store: data.store, client: data.client || '' });
+        updated = true;
+      }
+
+      // 2. 近隣入店ブランドの自動学習
+      if (data.neighbors) {
+        data.neighbors.split(',').map(s => s.trim()).filter(Boolean).forEach(nb => {
+          if (!userOptionsState.neighbors.includes(nb)) {
+            userOptionsState.neighbors.push(nb);
+            updated = true;
+          }
+        });
+      }
+
+      // 3. 新規商品・単価の自動学習
+      (data.brands || []).forEach(b => {
+        (b.items || []).forEach(it => {
+          const pName = (it.name || '').trim();
+          if (pName && !userOptionsState.products.some(p => p.name === pName)) {
+            userOptionsState.products.push({
+              brand: b.name || '',
+              name: pName,
+              price: Number(it.price) || 0
+            });
+            updated = true;
+          }
+        });
+      });
+
+      if (updated) {
+        saveUserOptionsToStorage();
+      }
+    }
+
+    function loadReportIntoForm(report, isDuplicate = false) {
+      const cloned = JSON.parse(JSON.stringify(report));
+      if (isDuplicate) {
+        currentEditingId = null;
+        // 複製時は今日の日付をセット
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        document.getElementById('input-date').value = `${yyyy}-${mm}-${dd}`;
+        cloned.brands.forEach(b => {
+          b.useCustomSubtotal = false;
+          b.items.forEach(it => { it.qty = 0; });
+        });
+        currentInteractionLogs = [];
+        document.getElementById('input-reflection').value = '';
+        document.getElementById('input-postscript').value = '';
+      } else {
+        currentEditingId = cloned.id;
+        document.getElementById('input-date').value = cloned.date || '';
+        currentInteractionLogs = cloned.interactionLogs || [];
+        document.getElementById('input-reflection').value = cloned.reflection || '';
+        document.getElementById('input-postscript').value = cloned.postscript || '';
+      }
+
+      document.getElementById('input-store').value = cloned.store || '';
+      document.getElementById('input-client').value = cloned.client || '';
+      document.getElementById('input-route').value = cloned.route || '';
+      document.getElementById('input-fare').value = cloned.fare || '';
+      document.getElementById('input-target').value = cloned.target || '';
+      document.getElementById('input-sales').value = isDuplicate ? 0 : (cloned.sales || 0);
+      document.getElementById('input-units').value = isDuplicate ? 0 : (cloned.units || 0);
+      document.getElementById('toggle-auto-calc').checked = cloned.autoCalc !== false;
+      document.getElementById('input-customers').value = cloned.customers || '';
+      document.getElementById('input-neighbors').value = cloned.neighbors || '';
+
+      brandBlocksState = cloned.brands || [];
+      renderBrandBlocks();
+      renderInteractionLogsList();
+      handleDateChange();
+      toggleAutoCalcMode();
+      updateEditingStatusUI();
+      updatePreview();
+    }
+
+    function resetFormToNew() {
+      currentEditingId = null;
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+
+      document.getElementById('input-date').value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('input-store').value = '';
+      document.getElementById('input-client').value = 'STORiiYさま推販';
+      document.getElementById('input-route').value = '';
+      document.getElementById('input-fare').value = '';
+      document.getElementById('input-target').value = '100000';
+      document.getElementById('input-sales').value = '0';
+      document.getElementById('input-units').value = '0';
+      document.getElementById('toggle-auto-calc').checked = true;
+      document.getElementById('input-customers').value = '';
+      document.getElementById('input-neighbors').value = '';
+      document.getElementById('input-reflection').value = '';
+      document.getElementById('input-postscript').value = '';
+      currentInteractionLogs = [];
+
+      brandBlocksState = [
+        {
+          id: 'brand-init-1',
+          name: 'Pyt',
+          items: [{ name: '', price: '', qty: 1 }],
+          subtotalOverride: 0,
+          useCustomSubtotal: false,
+          multiplierChar: '×',
+          subtotalFormatComma: true,
+          note: ''
+        },
+        {
+          id: 'brand-init-2',
+          name: 'THE FUTURE',
+          items: [{ name: '', price: '', qty: 1 }],
+          subtotalOverride: 0,
+          useCustomSubtotal: false,
+          multiplierChar: 'x',
+          subtotalFormatComma: false,
+          note: '*THE FUTUREはPOSから紹介から購入に繋がったもののみに抜粋しております。'
+        }
+      ];
+
+      renderBrandBlocks();
+      renderInteractionLogsList();
+      handleDateChange();
+      toggleAutoCalcMode();
+      updateEditingStatusUI();
+      updatePreview();
+    }
+
+    function updateEditingStatusUI() {
+      const badge = document.getElementById('editing-status-badge');
+      const idLabel = document.getElementById('editing-id-label');
+      if (currentEditingId) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>既存データを編集中';
+        idLabel.textContent = `ID: ${currentEditingId}`;
+        idLabel.classList.remove('hidden');
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>新規作成モード';
+        idLabel.classList.add('hidden');
+      }
+    }
+
+    // データベース一覧の描画
+    function populateStoreFilterOptions() {
+      const select = document.getElementById('db-store-filter');
+      const currentVal = select.value;
+      const stores = [...new Set(reportsDB.map(r => r.store).filter(Boolean))];
+      select.innerHTML = '<option value="">すべての店舗を表示</option>' +
+        stores.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      select.value = currentVal;
+    }
+
+    function renderDatabaseList() {
+      const query = (document.getElementById('db-search-input').value || '').toLowerCase();
+      const storeFilter = document.getElementById('db-store-filter').value;
+
+      const filtered = reportsDB.filter(r => {
+        if (storeFilter && r.store !== storeFilter) return false;
+        if (!query) return true;
+        const searchable = [
+          r.date,
+          formatJapaneseDateWithDay(r.date),
+          r.store,
+          r.client,
+          r.reflection,
+          r.postscript,
+          ...(r.brands || []).flatMap(b => b.items.map(i => i.name))
+        ].join(' ').toLowerCase();
+        return searchable.includes(query);
+      });
+
+      // KPI更新
+      let totalSales = 0;
+      let totalUnits = 0;
+      let totalLogsCount = 0;
+
+      filtered.forEach(r => {
+        totalSales += Number(r.sales) || 0;
+        totalUnits += Number(r.units) || 0;
+        totalLogsCount += (r.interactionLogs || []).length;
+      });
+
+      document.getElementById('kpi-total-reports').textContent = `${filtered.length}件`;
+      document.getElementById('kpi-total-sales').textContent = `¥${totalSales.toLocaleString()}`;
+      document.getElementById('kpi-total-units').textContent = `${totalUnits.toLocaleString()}点`;
+      document.getElementById('kpi-total-logs').textContent = `${totalLogsCount}件`;
+
+      renderAllLogsSummary();
+
+      const container = document.getElementById('db-list-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-xl p-10 text-center border border-slate-200">
+            <p class="text-sm text-slate-500">条件に一致する日報データが見つかりませんでした。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => {
+        const rate = r.target > 0 ? ((r.sales / r.target) * 100).toFixed(1) : '--';
+        const isAchieved = r.target > 0 && r.sales >= r.target;
+        const topItems = (r.brands || [])
+          .flatMap(b => b.items)
+          .filter(it => it.name && it.qty > 0)
+          .slice(0, 3)
+          .map(it => `${it.name}×${it.qty}`)
+          .join(' / ');
+
+        return `
+          <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-2xs hover:border-brand-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1.5 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 text-xs font-bold bg-brand-800 text-white rounded-md">
+                  ${formatJapaneseDateWithDay(r.date)}
+                </span>
+                <h3 class="text-base font-bold text-slate-900">${escapeHtml(r.store)}</h3>
+                ${r.client ? `<span class="text-xs text-slate-500">(${escapeHtml(r.client)})</span>` : ''}
+                <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full ${isAchieved ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'}">
+                  達成率 ${rate}%
+                </span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                <span>売上: <strong class="text-slate-900 text-sm">¥${Number(r.sales).toLocaleString()}</strong> <span class="text-slate-400">(目標 ¥${Number(r.target).toLocaleString()})</span></span>
+                <span>販売点数: <strong class="text-slate-900">${r.units}点</strong></span>
+                <span>応対: ${escapeHtml(r.customers || '-')}</span>
+                <span>交通費: ¥${escapeHtml(r.fare || '0')}</span>
+              </div>
+
+              ${topItems ? `<p class="text-xs text-slate-500 truncate max-w-2xl">主な販売: ${escapeHtml(topItems)} ...</p>` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+              <button type="button" onclick="editReportFromDB('${r.id}')" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg transition-colors">
+                <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                開く・編集
+              </button>
+              <button type="button" onclick="duplicateReportFromDB('${r.id}')" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors" title="店舗や商品リストを引き継いで新規作成">
+                <i data-lucide="copy-plus" class="w-3.5 h-3.5"></i>
+                複製して新規
+              </button>
+              <button type="button" onclick="confirmDeleteReport('${r.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="削除">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function editReportFromDB(id) {
+      const target = reportsDB.find(r => r.id === id);
+      if (!target) return;
+      loadReportIntoForm(target, false);
+      switchMainTab('editor');
+      showToast('履歴データをフォームに読み込みました', 'info');
+    }
+
+    function duplicateReportFromDB(id) {
+      const target = reportsDB.find(r => r.id === id);
+      if (!target) return;
+      loadReportIntoForm(target, true);
+      switchMainTab('editor');
+      showToast('店舗・商品リストを引き継いで新規作成モードにしました', 'success');
+    }
+
+    function confirmDeleteReport(id) {
+      const target = reportsDB.find(r => r.id === id);
+      if (!target) return;
+
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('modal-title').textContent = '日報データの削除';
+      document.getElementById('modal-message').textContent = `「${formatJapaneseDateWithDay(target.date)} ${target.store}」の日報データを削除してもよろしいですか？この操作は取り消せません。`;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      document.getElementById('modal-cancel').onclick = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      document.getElementById('modal-confirm').onclick = () => {
+        reportsDB = reportsDB.filter(r => r.id !== id);
+        saveDatabaseToStorage();
+        if (currentEditingId === id) {
+          currentEditingId = null;
+          updateEditingStatusUI();
+        }
+        renderDatabaseList();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast('日報データを削除しました', 'info');
+      };
+    }
+
+    // CSVエクスポート（UTF-8 BOM付きでExcel文字化け防止）
+    function exportToCSV() {
+      if (reportsDB.length === 0) {
+        showToast('エクスポートするデータがありません', 'error');
+        return;
+      }
+
+      const headers = ['開催日', '曜日表記', '店舗', 'クライアント', '交通費区間', '交通費(円)', '目標金額(円)', '売上金額(円)', '達成率(%)', '販売点数', '応対人数', '近隣入店', '販売商品内訳', '所感', '追記'];
+
+      const rows = reportsDB.map(r => {
+        const rate = r.target > 0 ? ((r.sales / r.target) * 100).toFixed(1) : '0';
+        const itemsSummary = (r.brands || []).map(b => {
+          const list = b.items.filter(i => i.name && i.qty > 0).map(i => `${i.name}x${i.qty}`).join(' / ');
+          return list ? `[${b.name}] ${list}` : '';
+        }).filter(Boolean).join(' | ');
+
+        return [
+          r.date,
+          formatJapaneseDateWithDay(r.date),
+          r.store,
+          r.client,
+          r.route,
+          r.fare,
+          r.target,
+          r.sales,
+          rate,
+          r.units,
+          r.customers,
+          r.neighbors,
+          itemsSummary,
+          r.reflection,
+          r.postscript
+        ].map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(',');
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      a.href = url;
+      a.download = `店頭推販_日報データベース_${todayStr}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('CSVファイルをダウンロードしました', 'success');
+    }
+
+    // 接客メモDB専用の集計＆CSVエクスポート
+    function renderAllLogsSummary() {
+      const container = document.getElementById('db-all-logs-summary');
+      if (!container) return;
+
+      const allLogs = reportsDB.flatMap(r =>
+        (r.interactionLogs || []).map(l => ({ ...l, date: r.date, store: r.store }))
+      );
+
+      if (allLogs.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-2">まだ接客メモDBにデータがありません。</p>`;
+        return;
+      }
+
+      const catCounts = {};
+      const reasonCounts = {};
+
+      allLogs.forEach(l => {
+        (l.categories || []).forEach(c => { catCounts[c] = (catCounts[c] || 0) + 1; });
+        (l.reasons || []).forEach(r => { reasonCounts[r] = (reasonCounts[r] || 0) + 1; });
+      });
+
+      const sortedCats = Object.entries(catCounts).sort((a, b) => b[1] - a[1]);
+      const sortedReasons = Object.entries(reasonCounts).sort((a, b) => b[1] - a[1]);
+
+      container.innerHTML = `
+        <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-2">
+          <h4 class="text-xs font-bold text-slate-700">カテゴリ別 接客・販売件数</h4>
+          <div class="flex flex-wrap gap-1.5">
+            ${sortedCats.map(([k, v]) => `
+              <span class="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md font-medium text-slate-700">
+                ${escapeHtml(k)}: <strong class="text-brand-700">${v}件</strong>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+        <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-2">
+          <h4 class="text-xs font-bold text-slate-700">購入・非購入理由 ランキング</h4>
+          <div class="flex flex-wrap gap-1.5">
+            ${sortedReasons.map(([k, v]) => `
+              <span class="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md font-medium text-slate-700">
+                ${escapeHtml(k)}: <strong class="text-indigo-700">${v}件</strong>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function exportInteractionLogsCSV() {
+      const allLogs = reportsDB.flatMap(r =>
+        (r.interactionLogs || []).map(l => ({ ...l, date: r.date, store: r.store }))
+      );
+
+      if (allLogs.length === 0) {
+        showToast('出力する接客メモデータがありません', 'error');
+        return;
+      }
+
+      const headers = ['開催日', '店舗', '記録時刻', '成果区分', '化粧品カテゴリ', '購入/非購入理由', '一言メモ'];
+      const rows = allLogs.map(l => [
+        l.date,
+        l.store,
+        l.time,
+        l.outcome,
+        (l.categories || []).join(' / '),
+        (l.reasons || []).join(' / '),
+        l.memo
+      ].map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(','));
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      a.href = url;
+      a.download = `店頭推販_接客メモデータベース_${todayStr}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('接客メモデータベースのCSVをダウンロードしました', 'success');
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
